@@ -25,7 +25,7 @@ cargo-args = ["-Zunstable-options", "-Zrustdoc-scrape-examples"]
 rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
-ansi-to-tui = { version = "8", optional = true }
+ansi-to-tui = { version = "9", optional = true }
 document-features = { version = "0.2.11", optional = true }
 itertools = "0.15"
 pulldown-cmark = "0.13.5"
@@ -43,5 +43,5 @@ indoc = "2"
 insta = "1"
 pretty_assertions = "1"
 ratatui.workspace = true
-rstest = "0.28"
+rstest = "0.29"
 tracing-subscriber = "0.3"
