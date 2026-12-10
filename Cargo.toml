@@ -12,7 +12,7 @@ authors = ["Joshka"]
 
 [workspace.dependencies]
 ratatui = { version = "0.30", default-features = false }
-ratatui-core = { version = "0.1", default-features = false }
+ratatui-core = { version = "0.1.2", default-features = false }
 tui-markdown = { version = "0.3", path = "tui-markdown" }
 
 [patch.crates-io]
