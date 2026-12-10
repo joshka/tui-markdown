@@ -319,6 +319,9 @@ where
             self.push_line(Line::default());
         }
         self.push_line(Line::default());
+        if let Some(item) = self.list_items.last() {
+            self.push_span(Span::raw(" ".repeat(item.continuation_width)));
+        }
         self.needs_newline = false;
     }
 

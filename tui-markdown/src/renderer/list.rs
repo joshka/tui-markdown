@@ -190,7 +190,7 @@ mod tests {
     }
 
     #[rstest]
-    fn later_styled_paragraph_in_list_stays_separate(_with_tracing: DefaultGuard) {
+    fn later_styled_paragraph_in_list_keeps_indentation(_with_tracing: DefaultGuard) {
         insta::assert_debug_snapshot!(from_str(indoc!("
             - **First paragraph.**
 
@@ -202,9 +202,38 @@ mod tests {
                 Span::from("First paragraph.").bold(),
             ]),
             Line::default(),
-            Line::from(Span::from("Second paragraph.").italic()),
+            Line::from_iter([
+                Span::from("  "),
+                Span::from("Second paragraph.").italic(),
+            ]),
         ])
         "#);
+    }
+
+    #[test]
+    fn later_paragraph_aligns_after_multi_digit_marker() {
+        assert_eq!(
+            from_str("10. First\n\n    Second").to_string(),
+            "10. First\n\n    Second"
+        );
+    }
+
+    #[test]
+    fn nested_paragraphs_use_the_current_items_indentation() {
+        let markdown = indoc!(
+            "
+            - Parent
+              - Child
+
+                Child continuation
+
+              Parent continuation
+        "
+        );
+        assert_eq!(
+            from_str(markdown).to_string(),
+            "- Parent\n    - Child\n\n      Child continuation\n\n  Parent continuation"
+        );
     }
 
     #[rstest]
@@ -290,7 +319,7 @@ mod tests {
         insta::assert_debug_snapshot!(from_str(indoc!("
             - Item
 
-            After
+             After
         ")), @r#"
         Text::from_iter([
             Line::from_iter([
