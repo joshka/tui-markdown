@@ -27,6 +27,7 @@ text.render(area, &mut buf);
 ```
 
 Use `Options::render_events` to render a balanced section of a parsed `pulldown-cmark` document.
+The matching parser version is re-exported as `tui_markdown::pulldown_cmark`.
 
 ### Syntax highlighting themes
 

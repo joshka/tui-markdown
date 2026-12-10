@@ -4,7 +4,8 @@
 //! [`Options`] value for custom [`StyleSheet`] styles and symbols, image fallback mode, and, when
 //! the `highlight-code` feature is enabled, syntax-highlighting theme.
 //! Use [`Options::render_events`] to render a document or a balanced section of events that
-//! you have already parsed with `pulldown-cmark`.
+//! you have already parsed with `pulldown-cmark`. Use the re-exported [`pulldown_cmark`] crate to
+//! get the version whose events this crate accepts.
 //!
 //! The returned text may borrow from the Markdown input. It contains terminal text and styles only;
 //! image syntax produces a configurable text fallback and does not read or render image resources.
@@ -56,6 +57,12 @@ mod code_theme;
 mod options;
 mod renderer;
 mod style_sheet;
+
+/// Re-export of the `pulldown-cmark` version accepted by [`Options::render_events`].
+///
+/// Only one version is supported at a time. Updating to an incompatible `pulldown-cmark` release is
+/// a breaking change to this crate.
+pub use pulldown_cmark;
 
 #[doc(inline)]
 #[cfg(feature = "highlight-code")]

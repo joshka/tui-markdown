@@ -218,7 +218,7 @@ impl<S: StyleSheet> Options<S> {
     /// # Example
     ///
     /// ```
-    /// use pulldown_cmark::{Options as ParseOptions, Parser};
+    /// use tui_markdown::pulldown_cmark::{Options as ParseOptions, Parser};
     /// use tui_markdown::Options;
     ///
     /// let markdown = "- [x] Read [the guide][docs]\n\n[docs]: /guide";
