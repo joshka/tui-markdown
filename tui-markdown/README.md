@@ -26,6 +26,8 @@ let text = tui_markdown::from_str(input);
 text.render(area, &mut buf);
 ```
 
+Use `Options::render_events` to render a balanced section of a parsed `pulldown-cmark` document.
+
 ### Syntax highlighting themes
 
 With the default `highlight-code` feature enabled, fenced code blocks whose language is recognized

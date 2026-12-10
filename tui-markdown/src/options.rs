@@ -4,6 +4,9 @@
 //! theme. [`Options`] is non-exhaustive, allowing new rendering choices to be added without
 //! breaking existing code.
 
+use pulldown_cmark::Event;
+use ratatui_core::text::Text;
+
 #[cfg(feature = "highlight-code")]
 use crate::CodeTheme;
 use crate::{DefaultStyleSheet, StyleSheet};
@@ -39,7 +42,7 @@ pub enum ImageFallback {
     AltTextAndUrl,
 }
 
-/// Rendering options for [`crate::from_str_with_options`].
+/// Rendering options for [`crate::from_str_with_options`] and [`Self::render_events`].
 ///
 /// `S` is the style sheet consulted while Markdown events are rendered. [`Options::default`] uses
 /// [`DefaultStyleSheet`]. Use [`Options::new`] to supply another [`StyleSheet`].
@@ -192,6 +195,27 @@ impl<S: StyleSheet> Options<S> {
     pub fn code_theme(mut self, code_theme: impl Into<CodeTheme>) -> Self {
         self.code_theme = Some(code_theme.into());
         self
+    }
+
+    /// Renders a sequence of [`pulldown_cmark`] events into terminal text using these options.
+    ///
+    /// Pass a complete document or a self-contained section with matching start and end tags.
+    /// To preserve reference links defined elsewhere, parse the whole document before selecting a
+    /// section. Parser extensions are selected by the caller. The returned text may borrow from
+    /// the event data.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use pulldown_cmark::Parser;
+    /// use tui_markdown::Options;
+    ///
+    /// let events = Parser::new("See [the guide][docs].\n\n[docs]: /guide");
+    /// let text = Options::default().render_events(events);
+    /// assert_eq!(text.to_string(), "See the guide (/guide).");
+    /// ```
+    pub fn render_events<'a>(&self, events: impl IntoIterator<Item = Event<'a>>) -> Text<'a> {
+        crate::renderer::render_events(events.into_iter(), self)
     }
 
     /// Returns the explicitly configured syntax-highlighting theme.

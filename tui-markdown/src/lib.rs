@@ -3,6 +3,8 @@
 //! [`from_str`] renders with the default styles and options. [`from_str_with_options`] accepts an
 //! [`Options`] value for custom [`StyleSheet`] styles and symbols, image fallback mode, and, when
 //! the `highlight-code` feature is enabled, syntax-highlighting theme.
+//! Use [`Options::render_events`] to render a document or a balanced section of events that
+//! you have already parsed with `pulldown-cmark`.
 //!
 //! The returned text may borrow from the Markdown input. It contains terminal text and styles only;
 //! image syntax produces a configurable text fallback and does not read or render image resources.
