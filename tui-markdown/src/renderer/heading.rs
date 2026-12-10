@@ -60,7 +60,7 @@ where
 {
     pub fn start_heading(&mut self, level: HeadingLevel, heading_meta: HeadingMeta<'a>) {
         if self.needs_newline {
-            self.push_line(Line::default());
+            self.push_blank_line();
         }
         let heading_level = match level {
             HeadingLevel::H1 => 1,

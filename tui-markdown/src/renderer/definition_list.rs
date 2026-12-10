@@ -16,7 +16,7 @@ where
 {
     pub fn start_definition_list(&mut self) {
         if self.needs_newline {
-            self.push_line(Line::default());
+            self.push_blank_line();
         }
         self.needs_newline = false;
     }

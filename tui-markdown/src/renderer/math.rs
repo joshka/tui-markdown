@@ -22,7 +22,7 @@ where
 
     pub fn display_math(&mut self, math: CowStr<'a>) {
         if self.needs_newline {
-            self.push_line(Line::default());
+            self.push_blank_line();
         }
         let style = self.styles.math_display();
         let display_math = format!("$${math}$$");

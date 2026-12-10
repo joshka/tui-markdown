@@ -389,11 +389,13 @@ Text::from_iter([
         Span::from("Renderer"),
     ]),
     Line::from_iter([
-        Span::from("    - "),
+        Span::from("  "),
+        Span::from("  - "),
         Span::from("Styles spans"),
     ]),
     Line::from_iter([
-        Span::from("    - "),
+        Span::from("  "),
+        Span::from("  - "),
         Span::from("Preserves block layout"),
     ]),
     Line::from_iter([
@@ -401,11 +403,13 @@ Text::from_iter([
         Span::from("Reader"),
     ]),
     Line::from_iter([
-        Span::from("    - "),
+        Span::from("  "),
+        Span::from("  - "),
         Span::from("Opens Markdown files"),
     ]),
     Line::from_iter([
-        Span::from("    - "),
+        Span::from("  "),
+        Span::from("  - "),
         Span::from("Scrolls terminal output"),
     ]),
     Line::default(),

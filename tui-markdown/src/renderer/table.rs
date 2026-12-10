@@ -11,7 +11,7 @@ use pulldown_cmark::Alignment;
 use ratatui_core::style::Style;
 use ratatui_core::text::{Line, Span, StyledGrapheme};
 
-use super::TextWriter;
+use super::{prefix_spans, TextWriter};
 use crate::StyleSheet;
 
 const HORIZONTAL_BORDER: char = '─';
@@ -48,7 +48,7 @@ where
 {
     pub fn start_table(&mut self, alignments: Vec<Alignment>) {
         if self.needs_newline {
-            self.push_line(Line::default());
+            self.push_blank_line();
         }
         self.table_builder = Some(TableBuilder::new(alignments));
         self.needs_newline = false;
@@ -80,17 +80,15 @@ where
 
     pub fn end_table(&mut self) {
         if let Some(builder) = self.table_builder.take() {
-            // Reserve the enclosing prefixes, their shared trailing space, and list indentation
-            // before laying out the table. The remaining width includes its borders and padding.
-            let prefix_width = self.line_prefixes.iter().map(Span::width).sum::<usize>()
-                + usize::from(!self.line_prefixes.is_empty());
-            let indent = self
-                .list_items
-                .last()
-                .map_or(0, |item| item.continuation_width);
+            // Reserve the enclosing prefixes before laying out the table. The remaining width
+            // includes its borders and padding.
+            let prefix_width: usize = prefix_spans(&self.line_prefixes)
+                .iter()
+                .map(Span::width)
+                .sum();
             let width = self
                 .table_width
-                .map(|width| usize::from(width).saturating_sub(prefix_width + indent));
+                .map(|width| usize::from(width).saturating_sub(prefix_width));
             let lines = builder.render(&self.styles, width, self.table_row_dividers.into());
             self.push_table_lines(lines);
             self.needs_newline = true;
@@ -129,9 +127,7 @@ where
             }
         }
 
-        let continuation = " ".repeat(list_item.continuation_width);
-        for mut line in lines {
-            line.spans.insert(0, Span::raw(continuation.clone()));
+        for line in lines {
             self.push_line(line);
         }
     }

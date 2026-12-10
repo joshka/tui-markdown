@@ -389,11 +389,11 @@ fn list_code_preserves_blank_lines(#[values("\n", "\r\n")] newline: &str) {
         indoc! {"
         - Before
 
-        ```
-        first
+          ```
+          first
 
-        last
-        ```
+          last
+          ```
 
         After"}
     );
@@ -445,4 +445,18 @@ fn visible_rust_fences_preserve_blank_lines(#[values("\n", "\r\n")] newline: &st
 
     assert_eq!(text.to_string(), markdown);
     assert_eq!(text, from_str(markdown));
+}
+
+#[cfg(feature = "highlight-code")]
+#[rstest]
+fn highlighted_code_in_blockquote_keeps_prefix(_with_tracing: DefaultGuard) {
+    insta::assert_snapshot!(from_str(indoc!("
+        > ```rust
+        > let x = 1;
+        > ```
+    ")), @r"
+        > ```rust
+        > let x = 1;
+        > ```
+    ");
 }

@@ -16,7 +16,7 @@ where
 {
     pub fn start_html_block(&mut self) {
         if self.needs_newline {
-            self.push_line(Line::default());
+            self.push_blank_line();
         }
         self.push_line(Line::default());
         self.line_styles.push(self.styles.html());
@@ -31,12 +31,16 @@ where
     pub fn html_block(&mut self, html: CowStr<'a>) {
         let style = self.styles.html();
         for part in html.split_inclusive('\n') {
-            if self.needs_newline {
-                self.push_line(Line::default());
-                self.needs_newline = false;
-            }
             let content = part.strip_suffix('\n').unwrap_or(part);
             let content = content.strip_suffix('\r').unwrap_or(content);
+            if self.needs_newline {
+                if content.is_empty() {
+                    self.push_blank_line();
+                } else {
+                    self.push_line(Line::default());
+                }
+                self.needs_newline = false;
+            }
             // A newline-only event can finish content from the preceding parser event.
             if !content.is_empty()
                 || self
@@ -180,11 +184,11 @@ mod tests {
             indoc! {"
             - Before
 
-            <pre>
-            first
+              <pre>
+              first
 
-            last
-            </pre>
+              last
+              </pre>
 
             After"}
         );
