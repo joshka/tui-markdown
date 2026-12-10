@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [unreleased]
 
+## [0.3.15](https://github.com/joshka/tui-markdown/compare/tui-markdown-v0.3.14...tui-markdown-v0.3.15) - 2026-12-10
+
+### Added
+
+- *(renderer)* render pre-parsed Markdown events ([#253](https://github.com/joshka/tui-markdown/pull/253))
+
+### Other
+
+- *(deps)* bump the cargo-dependencies group across 1 directory with 3 updates ([#247](https://github.com/joshka/tui-markdown/pull/247))
+
 ## [0.3.14](https://github.com/joshka/tui-markdown/compare/tui-markdown-v0.3.13...tui-markdown-v0.3.14) - 2026-12-10
 
 ### Fixed

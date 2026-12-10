@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [unreleased]
 
+## [0.1.35](https://github.com/joshka/tui-markdown/compare/markdown-reader-v0.1.34...markdown-reader-v0.1.35) - 2026-12-10
+
+### Other
+
+- *(deps)* bump the cargo-dependencies group across 1 directory with 3 updates ([#247](https://github.com/joshka/tui-markdown/pull/247))
+
 ## [0.1.34](https://github.com/joshka/tui-markdown/compare/markdown-reader-v0.1.33...markdown-reader-v0.1.34) - 2026-12-10
 
 ### Fixed
