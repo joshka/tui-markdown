@@ -55,26 +55,26 @@ where
             })
             .fold((0, 0), |(depth, indent), width| (depth + 1, indent + width));
         let width = (depth * 4usize).saturating_sub(indent) + 1;
-        if let Some(last_index) = self.list_indices.last_mut() {
-            let span = match last_index {
-                None => Span::from(" ".repeat(width - 1) + "- "),
-                Some(index) => {
-                    *index += 1;
-                    Span::styled(
-                        format!("{:width$}. ", *index - 1),
-                        self.styles.list_marker(),
-                    )
-                }
-            };
-            let width = span.width();
-            self.push_span(span);
-            let marker_span_count = self.text.lines[marker_line].spans.len();
-            self.list_items.push(ListItemLayout {
-                marker_line,
-                marker_span_count,
-            });
-            self.line_prefixes.push(LinePrefix::ListItem { width });
-        }
+        let span = match self.list_indices.last_mut() {
+            // Caller-supplied events can contain an item without its enclosing list. The list kind
+            // is then unknown, so render the item as a bullet.
+            None | Some(None) => Span::from(" ".repeat(width - 1) + "- "),
+            Some(Some(index)) => {
+                *index += 1;
+                Span::styled(
+                    format!("{:width$}. ", *index - 1),
+                    self.styles.list_marker(),
+                )
+            }
+        };
+        let width = span.width();
+        self.push_span(span);
+        let marker_span_count = self.text.lines[marker_line].spans.len();
+        self.list_items.push(ListItemLayout {
+            marker_line,
+            marker_span_count,
+        });
+        self.line_prefixes.push(LinePrefix::ListItem { width });
         self.needs_newline = false;
     }
 
@@ -760,6 +760,65 @@ mod tests {
             - Item
 
             After
+        ");
+    }
+
+    #[rstest]
+    fn items_without_list_render_as_bullets(_with_tracing: DefaultGuard) {
+        let events: Vec<_> = Parser::new(indoc! {"
+            3. First
+            4. Second
+        "})
+        .collect();
+        // Omit the list's start and end events, which carry the numbering.
+        let items = events[1..events.len() - 1].to_vec();
+
+        insta::assert_snapshot!(Options::default().render_events(items), @r"
+            - First
+            - Second
+        ");
+    }
+
+    #[rstest]
+    fn item_without_list_keeps_content_indentation(_with_tracing: DefaultGuard) {
+        let events: Vec<_> = Parser::new(indoc! {"
+            - Parent
+
+              Parent continuation
+
+              - Child
+        "})
+        .collect();
+        // Omit only the outer list's start and end events.
+        let item = events[1..events.len() - 1].to_vec();
+
+        insta::assert_snapshot!(Options::default().render_events(item), @r"
+            - Parent
+
+              Parent continuation
+
+                - Child
+        ");
+    }
+
+    #[rstest]
+    fn item_without_list_keeps_enclosing_quote(_with_tracing: DefaultGuard) {
+        // Ending the item must remove only its own indentation, not the quote marker.
+        let events = Parser::new(indoc! {"
+            > - Item
+            >
+            > After
+        "})
+        .filter(|event| {
+            !matches!(
+                event,
+                Event::Start(Tag::List(_)) | Event::End(TagEnd::List(_))
+            )
+        });
+
+        insta::assert_snapshot!(Options::default().render_events(events), @r"
+            > - Item
+            > After
         ");
     }
 

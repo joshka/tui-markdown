@@ -201,18 +201,30 @@ impl<S: StyleSheet> Options<S> {
     ///
     /// Pass a complete document or a self-contained section with matching start and end tags.
     /// To preserve reference links defined elsewhere, parse the whole document before selecting a
-    /// section. Parser extensions are selected by the caller. The returned text may borrow from
-    /// the event data.
+    /// section. The returned text may borrow from the event data.
+    ///
+    /// Include the enclosing [`Tag::List`](pulldown_cmark::Tag::List) when rendering list items.
+    /// An item without its list renders as a top-level bullet because its numbering and nesting are
+    /// unknown.
+    ///
+    /// # Parser extensions
+    ///
+    /// The caller selects parser extensions. [`Parser::new`](pulldown_cmark::Parser::new) enables
+    /// none, so constructs such as tables and task lists remain plain text. Use
+    /// [`Parser::new_ext`](pulldown_cmark::Parser::new_ext) to enable them. [`crate::from_str`]
+    /// enables strikethrough, task lists, heading attributes, YAML-style metadata blocks,
+    /// superscript, subscript, math, footnotes, definition lists, GFM, and tables.
     ///
     /// # Example
     ///
     /// ```
-    /// use pulldown_cmark::Parser;
+    /// use pulldown_cmark::{Options as ParseOptions, Parser};
     /// use tui_markdown::Options;
     ///
-    /// let events = Parser::new("See [the guide][docs].\n\n[docs]: /guide");
+    /// let markdown = "- [x] Read [the guide][docs]\n\n[docs]: /guide";
+    /// let events = Parser::new_ext(markdown, ParseOptions::ENABLE_TASKLISTS);
     /// let text = Options::default().render_events(events);
-    /// assert_eq!(text.to_string(), "See the guide (/guide).");
+    /// assert_eq!(text.to_string(), "- [x] Read the guide (/guide)");
     /// ```
     pub fn render_events<'a>(&self, events: impl IntoIterator<Item = Event<'a>>) -> Text<'a> {
         crate::renderer::render_events(events.into_iter(), self)
