@@ -29,7 +29,7 @@ tui-markdown.workspace = true
 
 [dev-dependencies]
 insta = "1"
-rstest = "0.28"
+rstest = "0.29"
 
 [[bin]]
 name = "mdr"
