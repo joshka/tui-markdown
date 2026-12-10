@@ -95,6 +95,15 @@ where
     writer.run()
 }
 
+/// What an enclosing block adds to the start of each output line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LinePrefix {
+    /// A `>` blockquote marker.
+    Quote,
+    /// Indentation that aligns a line with the content of a list item.
+    ListItem { width: usize },
+}
+
 struct TextWriter<'a, 'theme, I, S: StyleSheet> {
     // Core output state.
     /// Iterator supplying Markdown events.
@@ -104,7 +113,7 @@ struct TextWriter<'a, 'theme, I, S: StyleSheet> {
     /// Styles for nested inline constructs, with the active style at the top.
     inline_styles: Vec<Style>,
     /// Prefixes added to each output line, from the outermost block to the innermost.
-    line_prefixes: Vec<Span<'a>>,
+    line_prefixes: Vec<LinePrefix>,
     /// Styles for nested line-oriented constructs, with the active style at the top.
     line_styles: Vec<Style>,
     /// The [`StyleSheet`] used to style the output.
@@ -316,12 +325,9 @@ where
         }
         // Insert an empty line between paragraphs if there is at least one line of text already.
         if self.needs_newline {
-            self.push_line(Line::default());
+            self.push_blank_line();
         }
         self.push_line(Line::default());
-        if let Some(item) = self.list_items.last() {
-            self.push_span(Span::raw(" ".repeat(item.continuation_width)));
-        }
         self.needs_newline = false;
     }
 
@@ -375,7 +381,7 @@ where
 
     fn start_metadata_block(&mut self) {
         if self.needs_newline {
-            self.push_line(Line::default());
+            self.push_blank_line();
         }
         self.line_styles.push(self.styles.metadata_block());
         self.push_line(Line::from("---"));
@@ -394,7 +400,7 @@ where
 
     fn rule(&mut self) {
         if self.needs_newline {
-            self.push_line(Line::default());
+            self.push_blank_line();
         }
         self.push_line(Line::from("---"));
         self.needs_newline = true;
@@ -412,18 +418,29 @@ where
 
     #[instrument(level = "trace", skip(self))]
     fn push_line(&mut self, line: Line<'a>) {
+        self.push_prefixed_line(line, self.line_prefixes.len());
+    }
+
+    /// Pushes a blank line to separate blocks.
+    fn push_blank_line(&mut self) {
+        self.push_unindented_line(Line::default());
+    }
+
+    /// Pushes a line with no visible content, leaving out list indentation that would only be
+    /// trailing whitespace.
+    fn push_unindented_line(&mut self, line: Line<'a>) {
+        let last_quote = self
+            .line_prefixes
+            .iter()
+            .rposition(|prefix| *prefix == LinePrefix::Quote);
+        self.push_prefixed_line(line, last_quote.map_or(0, |index| index + 1));
+    }
+
+    fn push_prefixed_line(&mut self, line: Line<'a>, prefix_count: usize) {
         let style = self.line_styles.last().copied().unwrap_or_default();
         let mut line = line.patch_style(style);
-
-        // Add line prefixes to the start of the line.
-        let line_prefixes = self.line_prefixes.iter().cloned().collect_vec();
-        let has_prefixes = !line_prefixes.is_empty();
-        if has_prefixes {
-            line.spans.insert(0, " ".into());
-        }
-        for prefix in line_prefixes.iter().rev().cloned() {
-            line.spans.insert(0, prefix);
-        }
+        line.spans
+            .splice(0..0, prefix_spans(&self.line_prefixes[..prefix_count]));
         self.text.lines.push(line);
     }
 
@@ -452,6 +469,23 @@ where
             self.push_line(Line::from(vec![span]));
         }
     }
+}
+
+/// Renders prefixes, with a space between a quote marker and anything but another quote marker.
+fn prefix_spans(prefixes: &[LinePrefix]) -> Vec<Span<'static>> {
+    let mut spans = vec![];
+    for (index, prefix) in prefixes.iter().enumerate() {
+        match prefix {
+            LinePrefix::Quote => {
+                spans.push(Span::raw(">"));
+                if prefixes.get(index + 1) != Some(&LinePrefix::Quote) {
+                    spans.push(Span::raw(" "));
+                }
+            }
+            LinePrefix::ListItem { width } => spans.push(Span::raw(" ".repeat(*width))),
+        }
+    }
+    spans
 }
 
 #[cfg(test)]

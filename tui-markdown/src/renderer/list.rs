@@ -3,7 +3,7 @@
 use pulldown_cmark::Event;
 use ratatui_core::text::{Line, Span};
 
-use super::TextWriter;
+use super::{LinePrefix, TextWriter};
 use crate::StyleSheet;
 
 /// Records how an active list item occupies the rendered output.
@@ -21,11 +21,6 @@ pub struct ListItemLayout {
     /// Comparing this with the eventual span count distinguishes a table that is the item's first
     /// content from a table following text on the same line.
     pub marker_span_count: usize,
-    /// Display width reserved by the complete marker, including nesting indentation.
-    ///
-    /// This uses terminal display width rather than bytes so continuation lines align after
-    /// unordered markers and multi-digit ordered markers alike.
-    pub continuation_width: usize,
 }
 
 impl<'a, 'theme, I, S> TextWriter<'a, 'theme, I, S>
@@ -35,7 +30,7 @@ where
 {
     pub fn start_list(&mut self, index: Option<u64>) {
         if self.list_indices.is_empty() && self.needs_newline {
-            self.push_line(Line::default());
+            self.push_blank_line();
         }
         self.list_indices.push(index);
     }
@@ -48,7 +43,18 @@ where
     pub fn start_item(&mut self) {
         let marker_line = self.text.lines.len();
         self.push_line(Line::default());
-        let width = self.list_indices.len() * 4 - 3;
+        // Nested markers sit at multiples of four columns from the edge of the enclosing quote, so
+        // add only what the enclosing items have not already indented.
+        let (depth, indent) = self
+            .line_prefixes
+            .iter()
+            .rev()
+            .map_while(|prefix| match prefix {
+                LinePrefix::ListItem { width } => Some(*width),
+                LinePrefix::Quote => None,
+            })
+            .fold((0, 0), |(depth, indent), width| (depth + 1, indent + width));
+        let width = (depth * 4usize).saturating_sub(indent) + 1;
         if let Some(last_index) = self.list_indices.last_mut() {
             let span = match last_index {
                 None => Span::from(" ".repeat(width - 1) + "- "),
@@ -60,40 +66,37 @@ where
                     )
                 }
             };
-            let continuation_width = span.width();
+            let width = span.width();
             self.push_span(span);
             let marker_span_count = self.text.lines[marker_line].spans.len();
             self.list_items.push(ListItemLayout {
                 marker_line,
                 marker_span_count,
-                continuation_width,
             });
+            self.line_prefixes.push(LinePrefix::ListItem { width });
         }
         self.needs_newline = false;
     }
 
     pub fn end_item(&mut self) {
         self.list_items.pop();
+        self.line_prefixes.pop();
     }
 
     pub fn task_list_marker(&mut self, checked: bool) {
         let marker = if checked { 'x' } else { ' ' };
         let marker_span = Span::from(format!("[{marker}] "));
         if let Some(line) = self.text.lines.last_mut() {
-            if let Some(first_span) = line.spans.first_mut() {
-                let content = first_span.content.to_mut();
+            // The checkbox is the item's first inline content, so it belongs at the end of the
+            // line, after any blockquote prefix, indentation, and list or heading marker.
+            if let Some(last_span) = line.spans.last_mut() {
+                let content = last_span.content.to_mut();
                 if content.ends_with("- ") {
-                    let len = content.len();
-                    content.truncate(len - 2);
-                    content.push_str("- [");
-                    content.push(marker);
-                    content.push_str("] ");
+                    content.push_str(&format!("[{marker}] "));
                     return;
                 }
             }
-            // A hidden heading marker can leave the line empty before its task text arrives.
-            let index = line.spans.len().min(1);
-            line.spans.insert(index, marker_span);
+            line.spans.push(marker_span);
         } else {
             self.push_span(marker_span);
         }
@@ -210,30 +213,442 @@ mod tests {
         "#);
     }
 
-    #[test]
-    fn later_paragraph_aligns_after_multi_digit_marker() {
-        assert_eq!(
-            from_str("10. First\n\n    Second").to_string(),
-            "10. First\n\n    Second"
-        );
+    #[rstest]
+    fn later_paragraph_in_ordered_list_keeps_indentation(_with_tracing: DefaultGuard) {
+        insta::assert_snapshot!(from_str(indoc!("
+            10. First paragraph.
+
+                Second paragraph.
+        ")), @r"
+            10. First paragraph.
+
+                Second paragraph.
+        ");
     }
 
-    #[test]
-    fn nested_paragraphs_use_the_current_items_indentation() {
-        let markdown = indoc!(
-            "
+    #[rstest]
+    fn later_paragraphs_in_nested_list_keep_indentation(_with_tracing: DefaultGuard) {
+        insta::assert_snapshot!(from_str(indoc!("
             - Parent
               - Child
 
                 Child continuation
 
               Parent continuation
-        "
-        );
-        assert_eq!(
-            from_str(markdown).to_string(),
-            "- Parent\n    - Child\n\n      Child continuation\n\n  Parent continuation"
-        );
+        ")), @r"
+            - Parent
+                - Child
+
+                  Child continuation
+
+              Parent continuation
+        ");
+    }
+
+    #[rstest]
+    fn later_paragraph_in_quoted_list_keeps_indentation(_with_tracing: DefaultGuard) {
+        // The list is inside the quote, so the indentation follows the quote marker.
+        // See <https://spec.commonmark.org/0.31.2/#example-259>.
+        insta::assert_snapshot!(from_str(indoc!("
+            > - First paragraph.
+            >
+            >   Second paragraph.
+        ")), @r"
+            > - First paragraph.
+            > 
+            >   Second paragraph.
+        ");
+    }
+
+    #[rstest]
+    fn blockquote_in_list_keeps_indentation(_with_tracing: DefaultGuard) {
+        // The quote is inside the item, so its marker aligns with the item's content.
+        // See <https://spec.commonmark.org/0.31.2/#example-254>.
+        insta::assert_snapshot!(from_str(indoc!("
+            - Item
+
+              > First quoted paragraph.
+              >
+              > Second quoted paragraph.
+
+              After quote.
+        ")), @r"
+            - Item
+
+              > First quoted paragraph.
+              > 
+              > Second quoted paragraph.
+
+              After quote.
+        ");
+    }
+
+    #[rstest]
+    fn blockquote_in_ordered_list_keeps_indentation(_with_tracing: DefaultGuard) {
+        insta::assert_snapshot!(from_str(indoc!("
+            10. Item
+
+                > Quote
+        ")), @r"
+            10. Item
+
+                > Quote
+        ");
+    }
+
+    #[rstest]
+    fn blockquote_in_nested_list_keeps_indentation(_with_tracing: DefaultGuard) {
+        insta::assert_snapshot!(from_str(indoc!("
+            - Parent
+              - Child
+
+                > Quote
+        ")), @r"
+            - Parent
+                - Child
+
+                  > Quote
+        ");
+    }
+
+    #[rstest]
+    fn blockquote_in_quoted_list_keeps_indentation(_with_tracing: DefaultGuard) {
+        // Outer quote, then a list item, then a quote inside that item.
+        insta::assert_snapshot!(from_str(indoc!("
+            > - Item
+            >
+            >   > Quote
+        ")), @r"
+            > - Item
+            > 
+            >   > Quote
+        ");
+    }
+
+    #[rstest]
+    fn alert_in_list_keeps_indentation(_with_tracing: DefaultGuard) {
+        insta::assert_snapshot!(from_str(indoc!("
+            - Item
+
+              > [!NOTE]
+              > Body
+        ")), @r"
+            - Item
+
+              > ℹ️ Note
+              > Body
+        ");
+    }
+
+    #[rstest]
+    fn list_in_blockquote_in_list_keeps_indentation(_with_tracing: DefaultGuard) {
+        insta::assert_snapshot!(from_str(indoc!("
+            - Item
+
+              > - Quoted item
+              >
+              >   Second paragraph.
+        ")), @r"
+            - Item
+
+              > - Quoted item
+              > 
+              >   Second paragraph.
+        ");
+    }
+
+    #[rstest]
+    fn table_in_blockquote_in_list_keeps_indentation(_with_tracing: DefaultGuard) {
+        insta::assert_snapshot!(from_str(indoc!("
+            - Item
+
+              > | A |
+              > |---|
+              > | B |
+        ")), @r"
+            - Item
+
+              > ┌───┐
+              > │ A │
+              > ├───┤
+              > │ B │
+              > └───┘
+        ");
+    }
+
+    #[rstest]
+    fn indented_code_in_list_keeps_indentation(_with_tracing: DefaultGuard) {
+        // See <https://spec.commonmark.org/0.31.2/#example-254>.
+        insta::assert_snapshot!(from_str(indoc!("
+            1.  A paragraph
+                with two lines.
+
+                    indented code
+
+                > A block quote.
+        ")), @r"
+            1. A paragraph with two lines.
+
+               ```
+               indented code
+               ```
+
+               > A block quote.
+        ");
+    }
+
+    #[rstest]
+    fn fenced_code_in_list_keeps_indentation(_with_tracing: DefaultGuard) {
+        // Only indentation beyond the item's content column belongs to the code.
+        // See <https://spec.commonmark.org/0.31.2/#example-263>.
+        insta::assert_snapshot!(from_str(indoc!("
+            1.  foo
+
+                ```
+                bar
+
+                  indented bar
+                ```
+
+                baz
+
+                > bam
+        ")), @r"
+            1. foo
+
+               ```
+               bar
+
+                 indented bar
+               ```
+
+               baz
+
+               > bam
+        ");
+    }
+
+    #[rstest]
+    fn highlighted_code_in_list_keeps_indentation(_with_tracing: DefaultGuard) {
+        insta::assert_snapshot!(from_str(indoc!("
+            - Item
+
+              ```rust
+              fn main() {
+
+                  body();
+              }
+              ```
+        ")), @r"
+            - Item
+
+              ```rust
+              fn main() {
+
+                  body();
+              }
+              ```
+        ");
+    }
+
+    #[rstest]
+    fn hard_break_in_list_keeps_indentation(_with_tracing: DefaultGuard) {
+        insta::assert_snapshot!(from_str(indoc!(r"
+            - First line\
+              Second line
+
+              Third line\
+              Fourth line
+        ")), @r"
+            - First line
+              Second line
+
+              Third line
+              Fourth line
+        ");
+    }
+
+    #[rstest]
+    fn heading_and_rule_in_list_keep_indentation(_with_tracing: DefaultGuard) {
+        insta::assert_snapshot!(from_str(indoc!("
+            - Item
+
+              ## Heading
+
+              ***
+
+              After
+        ")), @r"
+            - Item
+
+              ## Heading
+
+              ---
+
+              After
+        ");
+    }
+
+    #[rstest]
+    fn html_in_list_keeps_indentation(_with_tracing: DefaultGuard) {
+        insta::assert_snapshot!(from_str(indoc!("
+            - Item
+
+              <div>
+                text
+              </div>
+
+              After
+        ")), @r"
+            - Item
+
+              <div>
+                text
+              </div>
+
+              After
+        ");
+    }
+
+    #[rstest]
+    fn definition_list_in_list_keeps_indentation(_with_tracing: DefaultGuard) {
+        insta::assert_snapshot!(from_str(indoc!("
+            - Item
+
+              Term
+
+              : First paragraph.
+
+                Second paragraph.
+        ")), @r"
+            - Item
+
+              Term
+              : First paragraph.
+
+              Second paragraph.
+        ");
+    }
+
+    #[rstest]
+    fn footnote_in_list_keeps_indentation(_with_tracing: DefaultGuard) {
+        insta::assert_snapshot!(from_str(indoc!("
+            - Item
+
+              [^a]: Footnote
+
+              After
+        ")), @r"
+            - Item
+
+              [a]: Footnote
+
+              After
+        ");
+    }
+
+    #[rstest]
+    fn text_after_code_in_tight_list_keeps_indentation(_with_tracing: DefaultGuard) {
+        insta::assert_snapshot!(from_str(indoc!("
+            - Item
+              ```
+              code
+              ```
+              After
+        ")), @r"
+            - Item
+
+              ```
+              code
+              ```
+              After
+        ");
+    }
+
+    #[rstest]
+    fn task_list_in_blockquote_keeps_checkbox_after_marker(_with_tracing: DefaultGuard) {
+        insta::assert_snapshot!(from_str(indoc!("
+            > - [x] Done
+            > - [ ] To do
+        ")), @r"
+            > - [x] Done
+            > - [ ] To do
+        ");
+    }
+
+    #[rstest]
+    fn list_nested_in_wide_ordered_list_aligns_with_parent_content(_with_tracing: DefaultGuard) {
+        // The parent's content starts beyond the usual four-column nesting indent.
+        insta::assert_snapshot!(from_str(indoc!("
+            100. Parent
+
+                 - Child
+
+                   Child continuation
+
+                 Parent continuation
+        ")), @r"
+            100. Parent
+                 - Child
+
+                   Child continuation
+
+                 Parent continuation
+        ");
+    }
+
+    #[rstest]
+    fn deeply_nested_lists_keep_indentation(_with_tracing: DefaultGuard) {
+        insta::assert_snapshot!(from_str(indoc!("
+            - One
+              - Two
+                - Three
+
+                  Three continuation
+
+                Two continuation
+
+              One continuation
+        ")), @r"
+            - One
+                - Two
+                    - Three
+
+                      Three continuation
+
+                  Two continuation
+
+              One continuation
+        ");
+    }
+
+    #[rstest]
+    fn alternating_lists_and_blockquotes_keep_indentation(_with_tracing: DefaultGuard) {
+        insta::assert_snapshot!(from_str(indoc!("
+            - One
+
+              > - Two
+              >
+              >   > Three
+              >
+              >   Two continuation
+              >
+              > Quote continuation
+
+              One continuation
+        ")), @r"
+            - One
+
+              > - Two
+              > 
+              >   > Three
+              > 
+              >   Two continuation
+              > 
+              > Quote continuation
+
+              One continuation
+        ");
     }
 
     #[rstest]
@@ -267,7 +682,8 @@ mod tests {
                 Span::from("List item 1"),
             ]),
             Line::from_iter([
-                Span::from("    - "),
+                Span::from("  "),
+                Span::from("  - "),
                 Span::from("Nested list item 1"),
             ]),
         ])
@@ -319,7 +735,7 @@ mod tests {
         insta::assert_debug_snapshot!(from_str(indoc!("
             - Item
 
-             After
+            After
         ")), @r#"
         Text::from_iter([
             Line::from_iter([
@@ -330,6 +746,21 @@ mod tests {
             Line::from("After"),
         ])
         "#);
+    }
+
+    #[rstest]
+    fn list_does_not_indent_paragraph_below_content_column(_with_tracing: DefaultGuard) {
+        // One space is not enough to continue the item, so the paragraph is outside the list.
+        // See <https://spec.commonmark.org/0.31.2/#example-255>.
+        insta::assert_snapshot!(from_str(indoc!("
+            - Item
+
+             After
+        ")), @r"
+            - Item
+
+            After
+        ");
     }
 
     #[rstest]
@@ -427,14 +858,14 @@ mod tests {
 
         assert_eq!(
             text.to_string(),
-            format!("{list_marker} \n{prefix}{checkbox} task")
+            format!("{list_marker} \n{indent}{prefix}{checkbox} task")
         );
         assert_eq!(text.lines[1].style, styles.heading(level));
     }
 
     #[rstest]
-    #[case::unchecked("- [ ] task\n  ---", "- \n## [ ] task")]
-    #[case::checked("- [x] task\n  ===", "- \n# [x] task")]
+    #[case::unchecked("- [ ] task\n  ---", "- \n  ## [ ] task")]
+    #[case::checked("- [x] task\n  ===", "- \n  # [x] task")]
     fn default_heading_markers_keep_existing_task_output(
         #[case] source: &str,
         #[case] expected: &str,
@@ -461,7 +892,7 @@ mod tests {
         let source = "- outer\n  - [x] task\n    ---";
         assert_eq!(
             from_str_with_options(source, &options).to_string(),
-            "- outer\n    - \n[x] task"
+            "- outer\n    - \n      [x] task"
         );
     }
 }

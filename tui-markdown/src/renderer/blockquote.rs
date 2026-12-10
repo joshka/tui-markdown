@@ -7,7 +7,7 @@ use pulldown_cmark::{BlockQuoteKind, Event};
 use ratatui_core::style::Style;
 use ratatui_core::text::{Line, Span};
 
-use super::TextWriter;
+use super::{LinePrefix, TextWriter};
 use crate::{AlertKind, StyleSheet};
 
 impl<'a, 'theme, I, S> TextWriter<'a, 'theme, I, S>
@@ -17,7 +17,7 @@ where
 {
     pub fn start_blockquote(&mut self, kind: Option<BlockQuoteKind>) {
         if self.needs_newline {
-            self.push_line(Line::default());
+            self.push_blank_line();
             self.needs_newline = false;
         }
 
@@ -46,7 +46,7 @@ where
     }
 
     fn push_blockquote_style(&mut self, style: Style) {
-        self.line_prefixes.push(Span::from(">"));
+        self.line_prefixes.push(LinePrefix::Quote);
         self.line_styles.push(style);
     }
 

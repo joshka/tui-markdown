@@ -41,7 +41,7 @@ where
 
     pub fn start_codeblock(&mut self, kind: CodeBlockKind<'_>) {
         if !self.text.lines.is_empty() {
-            self.push_line(Line::default());
+            self.push_blank_line();
         }
         let lang = match kind {
             CodeBlockKind::Fenced(ref lang) => lang.as_ref(),
@@ -100,9 +100,17 @@ where
             let content = line.strip_suffix('\n').unwrap_or(line);
             let content = content.strip_suffix('\r').unwrap_or(content);
             let style = self.inline_styles.last().copied().unwrap_or_default();
-            self.push_line(Line::from(Span::styled(content.to_owned(), style)));
+            self.push_code_line(Line::from(Span::styled(content.to_owned(), style)));
         }
         self.needs_newline = false;
+    }
+
+    fn push_code_line(&mut self, line: Line<'a>) {
+        if line.width() == 0 {
+            self.push_unindented_line(line);
+        } else {
+            self.push_line(line);
+        }
     }
 
     #[cfg(feature = "highlight-code")]
@@ -124,7 +132,7 @@ where
             return true;
         };
         for line in text.lines {
-            self.text.push_line(line);
+            self.push_code_line(line);
         }
         true
     }

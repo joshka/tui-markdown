@@ -26,7 +26,7 @@ where
 
     pub fn start_footnote_definition(&mut self, label: CowStr<'a>) {
         if self.needs_newline {
-            self.push_line(Line::default());
+            self.push_blank_line();
         }
         let style = self.styles.footnote_def();
         self.line_styles.push(style);
