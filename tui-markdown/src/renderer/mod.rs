@@ -85,9 +85,14 @@ where
     parse_opts.insert(ParseOptions::ENABLE_DEFINITION_LIST);
     parse_opts.insert(ParseOptions::ENABLE_GFM);
     parse_opts.insert(ParseOptions::ENABLE_TABLES);
-    let parser = Parser::new_ext(input, parse_opts);
+    options.render_events(Parser::new_ext(input, parse_opts))
+}
 
-    let mut writer = TextWriter::new(parser, options.styles.clone(), options.image_fallback);
+pub(crate) fn render_events<'a, S: StyleSheet>(
+    events: impl Iterator<Item = Event<'a>>,
+    options: &Options<S>,
+) -> Text<'a> {
+    let mut writer = TextWriter::new(events, options.styles.clone(), options.image_fallback);
     writer.table_width = options.table_width;
     writer.table_row_dividers = options.table_row_dividers;
     #[cfg(feature = "highlight-code")]
@@ -495,6 +500,33 @@ mod tests {
 
     use super::test_support::{with_tracing, DefaultGuard};
     use super::*;
+
+    #[test]
+    fn render_events_keeps_reference_links_resolved_outside_the_section() {
+        let markdown = "[guide][docs]\n\nAnother paragraph.\n\n[docs]: /guide";
+        let first_paragraph = Parser::new(markdown)
+            .into_offset_iter()
+            .take_while(|(_, range)| range.start < "[guide][docs]".len())
+            .map(|(event, _)| event);
+
+        assert_eq!(
+            Options::default()
+                .render_events(first_paragraph)
+                .to_string(),
+            "guide (/guide)"
+        );
+    }
+
+    #[test]
+    fn render_events_uses_configured_image_fallback() {
+        let events: Vec<_> = Parser::new("![diagram](diagram.png)").collect();
+        let options = Options::default().image_fallback(ImageFallback::Url);
+
+        assert_eq!(
+            options.render_events(events).to_string(),
+            "[img] diagram.png"
+        );
+    }
 
     #[rstest]
     fn empty(_with_tracing: DefaultGuard) {

@@ -4,6 +4,9 @@
 //! theme. [`Options`] is non-exhaustive, allowing new rendering choices to be added without
 //! breaking existing code.
 
+use pulldown_cmark::Event;
+use ratatui_core::text::Text;
+
 #[cfg(feature = "highlight-code")]
 use crate::CodeTheme;
 use crate::{DefaultStyleSheet, StyleSheet};
@@ -39,7 +42,7 @@ pub enum ImageFallback {
     AltTextAndUrl,
 }
 
-/// Rendering options for [`crate::from_str_with_options`].
+/// Rendering options for [`crate::from_str_with_options`] and [`Self::render_events`].
 ///
 /// `S` is the style sheet consulted while Markdown events are rendered. [`Options::default`] uses
 /// [`DefaultStyleSheet`]. Use [`Options::new`] to supply another [`StyleSheet`].
@@ -192,6 +195,39 @@ impl<S: StyleSheet> Options<S> {
     pub fn code_theme(mut self, code_theme: impl Into<CodeTheme>) -> Self {
         self.code_theme = Some(code_theme.into());
         self
+    }
+
+    /// Renders a sequence of [`pulldown_cmark`] events into terminal text using these options.
+    ///
+    /// Pass a complete document or a self-contained section with matching start and end tags.
+    /// To preserve reference links defined elsewhere, parse the whole document before selecting a
+    /// section. The returned text may borrow from the event data.
+    ///
+    /// Include the enclosing [`Tag::List`](pulldown_cmark::Tag::List) when rendering list items.
+    /// An item without its list renders as a top-level bullet because its numbering and nesting are
+    /// unknown.
+    ///
+    /// # Parser extensions
+    ///
+    /// The caller selects parser extensions. [`Parser::new`](pulldown_cmark::Parser::new) enables
+    /// none, so constructs such as tables and task lists remain plain text. Use
+    /// [`Parser::new_ext`](pulldown_cmark::Parser::new_ext) to enable them. [`crate::from_str`]
+    /// enables strikethrough, task lists, heading attributes, YAML-style metadata blocks,
+    /// superscript, subscript, math, footnotes, definition lists, GFM, and tables.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use tui_markdown::pulldown_cmark::{Options as ParseOptions, Parser};
+    /// use tui_markdown::Options;
+    ///
+    /// let markdown = "- [x] Read [the guide][docs]\n\n[docs]: /guide";
+    /// let events = Parser::new_ext(markdown, ParseOptions::ENABLE_TASKLISTS);
+    /// let text = Options::default().render_events(events);
+    /// assert_eq!(text.to_string(), "- [x] Read the guide (/guide)");
+    /// ```
+    pub fn render_events<'a>(&self, events: impl IntoIterator<Item = Event<'a>>) -> Text<'a> {
+        crate::renderer::render_events(events.into_iter(), self)
     }
 
     /// Returns the explicitly configured syntax-highlighting theme.
