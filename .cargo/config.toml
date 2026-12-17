@@ -1,2 +1,7 @@
 [env]
 INSTA_YAML_BLOCK_STYLE = "1"
+
+# Don't pick up crate releases less than a week old, so that bad ones have time to be caught. Applies
+# when choosing new versions, not to those already in Cargo.lock. Cargo before 1.100 doesn't apply it.
+[registry]
+global-min-publish-age = "7 days"
