@@ -51,3 +51,9 @@ Code highlighting ships via the default `highlight-code` feature; disable it wit
 configuration enables `document-features` during documentation builds—avoid breaking these optional
 paths. Tracing hooks are enabled in tests; keep new instrumentation lightweight and gated behind
 feature flags when possible.
+
+## GitHub Actions
+
+- GitHub Actions are locked in `.github/workflows/actions.lock`. After changing any `uses:`, run
+  `gh actions-lock` and commit both files. See `docs/github-actions.md`. Never edit or delete the
+  lockfile by hand.
