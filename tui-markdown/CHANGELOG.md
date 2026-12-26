@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [unreleased]
 
+## [0.3.16](https://github.com/joshka/tui-markdown/compare/tui-markdown-v0.3.15...tui-markdown-v0.3.16) - 2026-12-26
+
+### Other
+
+- *(deps)* bump the cargo-dependencies group with 4 updates ([#258](https://github.com/joshka/tui-markdown/pull/258))
+
 ## [0.3.15](https://github.com/joshka/tui-markdown/compare/tui-markdown-v0.3.14...tui-markdown-v0.3.15) - 2026-12-10
 
 ### Added
